@@ -15,16 +15,16 @@ Status: design. A spike ran three jobs at once this way ([result](https://github
 
 ## Sizes
 
-Each size is its own scale set, named after a bcvk instance type. A workflow picks one with its label:
+Each size is its own scale set, named `PREFIX.bcvk-TYPE`: a prefix from the configuration that says whose machine it is, and a bcvk instance type. A workflow picks one with that label, for example on a machine with the prefix `cgwalters`:
 
 ```yaml
-runs-on: bcvk-u1.large
+runs-on: cgwalters.bcvk-u1.large
 ```
 
 | Label | vCPUs | Memory |
 | --- | --- | --- |
-| `bcvk-u1.large` | 2 | 8 GiB |
-| `bcvk-u1.xlarge` | 4 | 16 GiB |
+| `cgwalters.bcvk-u1.large` | 2 | 8 GiB |
+| `cgwalters.bcvk-u1.xlarge` | 4 | 16 GiB |
 
 The configuration lists the sizes to offer; any type `bcvk ephemeral run --itype` accepts will do. Memory and work disk will also have defaults there. It is a JSON file:
 
@@ -32,7 +32,7 @@ The configuration lists the sizes to offer; any type `bcvk ephemeral run --itype
 {"prefix": "cgwalters", "sizes": ["u1.large", "u1.xlarge"]}
 ```
 
-Each scale set is named `PREFIX.bcvk-TYPE`, here `cgwalters.bcvk-u1.large`. The launcher refuses an empty prefix or one with characters other than letters, digits, `-` and `_`, an unknown or repeated size and an unknown key.
+The launcher refuses an empty prefix or one with characters other than letters, digits, `-` and `_`, an unknown or repeated size and an unknown key.
 
 All sizes share one budget of CPUs and memory for the machine. The capacity each scale set reports to GitHub is its running VMs plus how many more would fit. Two sizes can each be given a job for the same free space, so the launcher checks the shared budget again before it boots, and starts waiting jobs in the order they arrived. A large job is therefore not overtaken forever by small ones.
 
