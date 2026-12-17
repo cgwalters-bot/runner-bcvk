@@ -1,6 +1,6 @@
 // Command runner-bcvk runs GitHub Actions jobs in throwaway bcvk VMs; see
-// README.md. For now it only reads its configuration and prints the scale
-// sets it would offer.
+// README.md. For now it prints the scale sets it would offer and can
+// self-test its Podman network.
 package main
 
 import (
@@ -83,6 +83,9 @@ func (c *Config) ScaleSetNames() []string {
 }
 
 func run(args []string, stdout io.Writer) error {
+	if len(args) > 0 && args[0] == "self-test" {
+		return runSelfTest(args[1:], stdout)
+	}
 	fs := flag.NewFlagSet("runner-bcvk", flag.ContinueOnError)
 	configPath := fs.String("config", "", "path to the JSON configuration file (required)")
 	if err := fs.Parse(args); err != nil {

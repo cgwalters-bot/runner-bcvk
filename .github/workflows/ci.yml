@@ -26,5 +26,12 @@ jobs:
       - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
         with:
           tool: just@1.58.0
+      # The network rules test runs nft in an unprivileged user namespace.
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends nftables
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: just check
+        env:
+          RUNNER_BCVK_REQUIRE_NETNS: "1"
       - uses: cgwalters-forge/actions/lint@5906e6745c4e3e1c68b698dacf409a452c727d08
