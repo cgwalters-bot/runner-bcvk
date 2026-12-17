@@ -1,0 +1,15 @@
+# This unit registers scale sets and polls for jobs with zero capacity.
+# It won't claim jobs, register runners or boot job VMs. Don't enable it for
+# live jobs until https://github.com/cgwalters-forge/runner-bcvk/issues/12 is resolved.
+[Unit]
+Description=GitHub Actions scale set listener (polling only)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+ExecStart=%h/.local/bin/runner-bcvk --config %E/runner-bcvk/config.json
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=default.target

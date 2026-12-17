@@ -1,98 +1,32 @@
-// Command runner-bcvk runs GitHub Actions jobs in throwaway bcvk VMs; see
-// README.md. For now it prints the scale sets it would offer and can
-// self-test its Podman network.
+// Command runner-bcvk previews labels or polls GitHub Actions scale sets with
+// zero capacity. See README.md for the network self-test.
 package main
 
 import (
 	"bytes"
-	"encoding/json"
+	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
-	"regexp"
-	"slices"
+	"os/signal"
+	"syscall"
 )
 
-// knownSizes are the instance types `bcvk ephemeral run --itype` accepts,
-// from bcvk's crates/kit/src/instancetypes.rs.
-var knownSizes = []string{
-	"u1.nano",
-	"u1.micro",
-	"u1.small",
-	"u1.medium",
-	"u1.2xmedium",
-	"u1.large",
-	"u1.xlarge",
-	"u1.2xlarge",
-	"u1.4xlarge",
-	"u1.8xlarge",
-}
-
-// validPrefix has no dot, so the first dot of a scale set name always ends
-// the prefix.
-var validPrefix = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
-
-// Config is the launcher's configuration file.
-type Config struct {
-	// Prefix starts every scale set name, as in PREFIX.bcvk-u1.large.
-	Prefix string `json:"prefix"`
-	// Sizes are the instance types to offer, one scale set each.
-	Sizes []string `json:"sizes"`
-}
-
-// parseConfig reads a configuration and refuses one it cannot act on.
-func parseConfig(r io.Reader) (*Config, error) {
-	dec := json.NewDecoder(r)
-	dec.DisallowUnknownFields()
-	var c Config
-	if err := dec.Decode(&c); err != nil {
-		return nil, fmt.Errorf("parsing configuration: %w", err)
-	}
-	if err := dec.Decode(&struct{}{}); err != io.EOF {
-		return nil, errors.New("parsing configuration: trailing data after the JSON object")
-	}
-	if c.Prefix == "" {
-		return nil, errors.New("configuration: prefix must not be empty")
-	}
-	if !validPrefix.MatchString(c.Prefix) {
-		return nil, fmt.Errorf("configuration: prefix %q may contain only letters, digits, '-' and '_'", c.Prefix)
-	}
-	if len(c.Sizes) == 0 {
-		return nil, errors.New("configuration: sizes must list at least one instance type")
-	}
-	for i, size := range c.Sizes {
-		if !slices.Contains(knownSizes, size) {
-			return nil, fmt.Errorf("configuration: unknown size %q; known sizes: %v", size, knownSizes)
-		}
-		if slices.Contains(c.Sizes[:i], size) {
-			return nil, fmt.Errorf("configuration: size %q is listed twice", size)
-		}
-	}
-	return &c, nil
-}
-
-// ScaleSetNames returns the name of each size's scale set, in configuration order.
-func (c *Config) ScaleSetNames() []string {
-	names := make([]string, 0, len(c.Sizes))
-	for _, size := range c.Sizes {
-		names = append(names, c.Prefix+".bcvk-"+size)
-	}
-	return names
-}
-
-func run(args []string, stdout io.Writer) error {
+func run(args []string, stdout, stderr io.Writer) error {
 	if len(args) > 0 && args[0] == "self-test" {
 		return runSelfTest(args[1:], stdout)
 	}
 	fs := flag.NewFlagSet("runner-bcvk", flag.ContinueOnError)
 	configPath := fs.String("config", "", "path to the JSON configuration file (required)")
+	verbose := fs.Bool("verbose", false, "also log each poll")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if *configPath == "" || fs.NArg() != 0 {
-		return errors.New("usage: runner-bcvk --config FILE")
+		return errors.New("usage: runner-bcvk [--verbose] --config FILE")
 	}
 	data, err := os.ReadFile(*configPath)
 	if err != nil {
@@ -102,14 +36,33 @@ func run(args []string, stdout io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", *configPath, err)
 	}
-	for _, name := range c.ScaleSetNames() {
-		fmt.Fprintln(stdout, name)
+	if c.preview {
+		for _, size := range c.Sizes {
+			if _, err := fmt.Fprintln(stdout, c.ScaleSetName(size)); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
-	return nil
+	if err := c.validateLauncher(); err != nil {
+		return fmt.Errorf("%s: configuration: %w", *configPath, err)
+	}
+	level := slog.LevelInfo
+	if *verbose {
+		level = slog.LevelDebug
+	}
+	log := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: level}))
+	svc, err := newGitHub(c)
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer stop()
+	return (&Launcher{cfg: c, svc: svc, log: log}).Run(ctx)
 }
 
 func main() {
-	if err := run(os.Args[1:], os.Stdout); err != nil {
+	if err := run(os.Args[1:], os.Stdout, os.Stderr); err != nil {
 		if !errors.Is(err, flag.ErrHelp) {
 			fmt.Fprintln(os.Stderr, "runner-bcvk:", err)
 		}
