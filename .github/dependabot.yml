@@ -1,0 +1,23 @@
+version: 2
+updates:
+  # Actions are pinned by commit; this proposes their updates.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: daily
+    # Skip releases younger than this, so a compromised release that is
+    # yanked quickly is never proposed.
+    cooldown:
+      default-days: 7
+  # Go modules, the pinned staticcheck tool included.
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: daily
+    cooldown:
+      default-days: 7
+    # One pull request for all modules, as most are staticcheck's.
+    groups:
+      gomod:
+        patterns:
+          - "*"

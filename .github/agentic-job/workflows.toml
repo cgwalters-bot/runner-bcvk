@@ -1,0 +1,3 @@
+[exempt]
+"ci.yml" = "Ordinary Go checks and shared workflow lint, with a read-only token and no secrets."
+"review.yml" = "Privileged events call only the pinned shared review wrapper; PR code is sandbox data."

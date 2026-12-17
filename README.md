@@ -4,7 +4,7 @@
 
 Run GitHub Actions jobs on your own Linux machine, each in a clean virtual machine that is thrown away afterwards. It combines GitHub's [scale set client](https://github.com/actions/scaleset) with [`bcvk ephemeral`](https://github.com/bootc-dev/bcvk), which boots a bootc container image as a stateless VM without root.
 
-Status: design. A spike ran three jobs at once this way ([result](https://github.com/cgwalters-forge/tracker/issues/2183#issuecomment-7792417378)); nothing here is implemented yet.
+Status: design. A spike ran three jobs at once this way ([result](https://github.com/cgwalters-forge/tracker/issues/2183#issuecomment-7792417378)); so far `runner-bcvk --config FILE` only reads its configuration and prints the scale sets it would offer.
 
 ## How a job runs
 
@@ -26,7 +26,13 @@ runs-on: bcvk-u1.large
 | `bcvk-u1.large` | 2 | 8 GiB |
 | `bcvk-u1.xlarge` | 4 | 16 GiB |
 
-The configuration lists the sizes to offer; any type `bcvk ephemeral run --itype` accepts will do. Memory and work disk also have defaults there.
+The configuration lists the sizes to offer; any type `bcvk ephemeral run --itype` accepts will do. Memory and work disk will also have defaults there. It is a JSON file:
+
+```json
+{"prefix": "cgwalters", "sizes": ["u1.large", "u1.xlarge"]}
+```
+
+Each scale set is named `PREFIX.bcvk-TYPE`, here `cgwalters.bcvk-u1.large`. The launcher refuses an empty prefix or one with characters other than letters, digits, `-` and `_`, an unknown or repeated size and an unknown key.
 
 All sizes share one budget of CPUs and memory for the machine. The capacity each scale set reports to GitHub is its running VMs plus how many more would fit. Two sizes can each be given a job for the same free space, so the launcher checks the shared budget again before it boots, and starts waiting jobs in the order they arrived. A large job is therefore not overtaken forever by small ones.
 
