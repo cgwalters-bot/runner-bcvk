@@ -110,3 +110,10 @@ func TestRun(t *testing.T) {
 		}
 	}
 }
+
+func TestSelfTestHelp(t *testing.T) {
+	var out bytes.Buffer
+	if err := run([]string{"self-test", "--help"}, &out); err != nil {
+		t.Fatal(err)
+	}
+}
